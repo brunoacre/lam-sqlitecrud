@@ -1,20 +1,125 @@
-import { StatusBar } from 'expo-status-bar';
-import { StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useState } from "react";
+import { View, Text, TextInput, Button, FlatList, StyleSheet } from "react-native";
+import * as SQLite from "expo-sqlite"
 
 export default function App() {
+
+  type Tarefa = {
+    id: number;
+    descricao: string;
+  }
+
+  const [descricao, setDescricao] = useState("");
+  const [tarefas, setTarefas] = useState<Tarefa[]>([]);
+  const [db, setDb] = useState<SQLite.SQLiteDatabase | null>(null);
+
+  useEffect(() => {
+    const initDb = async () => {
+      const database: SQLite.SQLiteDatabase = 
+                await SQLite.openDatabaseAsync("tarefas.db");
+      setDb(database); 
+      await database.execAsync(`
+        CREATE TABLE IF NOT EXISTS tarefas ( 
+          id INTEGER PRIMARY KEY AUTOINCREMENT, 
+          descricao TEXT 
+        ); 
+      `) 
+    }; 
+    initDb(); 
+  }, []);
+
+  useEffect(() => {
+    carregarTarefas();
+  }, [db]);
+
+  const adicionarTarefa = async () =>{
+    if(!db) {
+      return;
+    }
+    if(descricao.trim() === ""){
+      return;
+    }
+    await db.runAsync("INSERT INTO tarefas(descricao) VALUES (?);",[descricao]);
+    setDescricao("");
+    carregarTarefas();
+  }
+
+  const carregarTarefas = async () => {
+    if(!db) 
+      return;
+    const r = await db.getAllAsync<Tarefa>("SELECT * FROM tarefas;");
+    setTarefas(r);
+  }  
+  
+  const atualizarTarefa = async (id: number, desc: string) => {
+    if(!db){
+      return;
+    }
+    await db.runAsync("UPDATE tarefas SET descricao = ? " +
+                  " WHERE id = ?;", [desc, id]);
+    carregarTarefas();
+  }
+
+  const deletarTarefa = async (id: number) => {
+    if(!db){
+      return;
+    }
+    await db.runAsync("DELETE FROM tarefas WHERE id = ?;", [id]);
+    carregarTarefas();
+  }
+
   return (
     <View style={styles.container}>
-      <Text>Open up App.tsx to start working on your app!</Text>
-      <StatusBar style="auto" />
+      <Text style={styles.titulo}>Minhas Tarefas</Text>
+      <TextInput
+        placeholder="Digite uma tarefa..."
+        value={descricao}
+        onChangeText={setDescricao}
+        style={styles.texto}
+      />
+      <Button title="Adicionar" onPress={adicionarTarefa} />
+
+      <FlatList
+        data={tarefas}
+        keyExtractor={(item) => item.id.toString()}
+        renderItem={({ item }) => (
+          <View style={styles.lista}>
+            <Text>{item.descricao}</Text>
+            <View style={{ flexDirection: "row", gap: 10 }}>
+              <Button title="Editar" onPress={() => atualizarTarefa(item.id, "Novo texto")} />
+              <Button title="Excluir" onPress={() => deletarTarefa(item.id)} />
+            </View>
+          </View>
+        )}
+      />
     </View>
   );
 }
 
+
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#fff',
-    alignItems: 'center',
-    justifyContent: 'center',
+    padding: 20,
   },
+  titulo: {
+    fontSize: 20,
+    marginBottom: 30,
+    marginTop: 20,
+  },
+  lista: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    padding: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: "#ddd",
+  },
+  texto: {
+    borderWidth: 1,
+    borderColor: "#ccc",
+    padding: 8,
+    marginBottom: 10,
+    borderRadius: 5,
+  }
 });
