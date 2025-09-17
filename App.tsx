@@ -7,6 +7,7 @@ export default function App() {
   type Tarefa = {
     id: number;
     descricao: string;
+    
   }
 
   const [descricao, setDescricao] = useState("");
